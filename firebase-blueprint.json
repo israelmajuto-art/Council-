@@ -1,0 +1,297 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account, credit balance, lifetime credit counters, and status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "suspensionReason": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["sw", "en"] },
+        "balance": { "type": "integer" },
+        "initialGrantClaimed": { "type": "boolean" },
+        "totalDiscussions": { "type": "integer" },
+        "totalEarned": { "type": "integer" },
+        "totalSpent": { "type": "integer" },
+        "totalVoucherCredits": { "type": "integer" },
+        "totalAdCredits": { "type": "integer" },
+        "totalPurchasedCredits": { "type": "integer" },
+        "lastVoucherCode": { "type": "string" },
+        "lastDiscussionId": { "type": "string" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "username",
+        "accountStatus",
+        "preferredLanguage",
+        "balance",
+        "initialGrantClaimed",
+        "totalDiscussions",
+        "totalEarned",
+        "totalSpent",
+        "totalVoucherCredits",
+        "totalAdCredits",
+        "totalPurchasedCredits",
+        "lastLoginAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CreditTransaction": {
+      "title": "CreditTransaction",
+      "description": "Immutable credit ledger entry per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txType": {
+          "type": "string",
+          "enum": [
+            "registration_bonus",
+            "discussion_debit",
+            "discussion_refund",
+            "ad_reward",
+            "voucher_redemption",
+            "credit_purchase",
+            "admin_add",
+            "admin_deduct"
+          ]
+        },
+        "amount": { "type": "integer" },
+        "balanceBefore": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "status": { "type": "string", "enum": ["completed", "pending", "failed", "reversed"] },
+        "referenceId": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "txType",
+        "amount",
+        "balanceBefore",
+        "balanceAfter",
+        "status",
+        "reason",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Chronological timeline event for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["success", "failed", "pending"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventType", "description", "status", "createdAt"]
+    },
+    "Discussion": {
+      "title": "Discussion",
+      "description": "Multi-AI council discussion session and structured report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "originalTopic": { "type": "string" },
+        "additionalInstructions": { "type": "string" },
+        "inputMode": { "type": "string", "enum": ["text", "voice_note", "live_voice"] },
+        "language": { "type": "string", "enum": ["sw", "en"] },
+        "complexityLevel": { "type": "string", "enum": ["simple", "moderate", "complex", "advanced", "very_advanced"] },
+        "creditCost": { "type": "integer" },
+        "creditsRefunded": { "type": "boolean" },
+        "currentStage": { "type": "integer" },
+        "stageLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "running", "completed", "failed", "refunded"] },
+        "finalConclusion": { "type": "string" },
+        "agreements": { "type": "string" },
+        "disagreements": { "type": "string" },
+        "recommendations": { "type": "string" },
+        "sourcesNote": { "type": "string" },
+        "modelsUsed": { "type": "string" },
+        "saved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "originalTopic",
+        "inputMode",
+        "language",
+        "complexityLevel",
+        "creditCost",
+        "creditsRefunded",
+        "currentStage",
+        "stageLabel",
+        "status",
+        "saved",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiscussionMessage": {
+      "title": "DiscussionMessage",
+      "description": "Individual council member contribution inside a discussion.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "roleCode": { "type": "string" },
+        "roleName": { "type": "string" },
+        "modelName": { "type": "string" },
+        "stageNumber": { "type": "integer" },
+        "messageType": { "type": "string" },
+        "content": { "type": "string" },
+        "epistemicTag": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "roleCode", "roleName", "modelName", "stageNumber", "messageType", "content", "createdAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Individual notification sent to a user by an administrator.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "read": { "type": "boolean" },
+        "sentBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "title", "body", "read", "sentBy", "createdAt"]
+    },
+    "GlobalAnnouncement": {
+      "title": "GlobalAnnouncement",
+      "description": "System-wide announcement published by an administrator.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["system_updates", "maintenance", "new_features", "important_information", "promotions"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "sentBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "title", "body", "sentBy", "createdAt"]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "Credit voucher generated by an administrator.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "creditsValue": { "type": "integer" },
+        "maxRedemptions": { "type": "integer" },
+        "currentRedemptions": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "batchName": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "creditsValue", "maxRedemptions", "currentRedemptions", "active", "createdBy", "createdAt"]
+    },
+    "VoucherRedemption": {
+      "title": "VoucherRedemption",
+      "description": "Per-user voucher redemption receipt preventing duplicate claims.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "code": { "type": "string" },
+        "creditsAwarded": { "type": "integer" },
+        "redeemedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "code", "creditsAwarded", "redeemedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable record of administrator actions.",
+      "type": "object",
+      "properties": {
+        "adminUserId": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "action": { "type": "string" },
+        "reason": { "type": "string" },
+        "delta": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUserId", "action", "reason", "createdAt"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Platform settings such as credit rates and AI model availability.",
+      "type": "object",
+      "properties": {
+        "simpleCost": { "type": "integer" },
+        "moderateCost": { "type": "integer" },
+        "complexCost": { "type": "integer" },
+        "advancedCost": { "type": "integer" },
+        "veryAdvancedCost": { "type": "integer" },
+        "geminiPrimaryEnabled": { "type": "boolean" },
+        "geminiLiteFallbackEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account and credit balance."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/CreditTransaction" },
+      "description": "Immutable credit ledger per user."
+    },
+    "/users/{userId}/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Chronological activity timeline per user."
+    },
+    "/users/{userId}/discussions/{discussionId}": {
+      "schema": { "$ref": "#/entities/Discussion" },
+      "description": "User's AI Council discussions."
+    },
+    "/users/{userId}/discussions/{discussionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DiscussionMessage" },
+      "description": "Messages within a discussion."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Private notifications sent to a user."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/GlobalAnnouncement" },
+      "description": "Global admin announcements."
+    },
+    "/vouchers/{voucherCode}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Vouchers keyed by unique uppercase voucher code."
+    },
+    "/vouchers/{voucherCode}/redemptions/{userId}": {
+      "schema": { "$ref": "#/entities/VoucherRedemption" },
+      "description": "Unique redemption receipt per user per voucher."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable audit logs of admin actions."
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "Global credit cost and AI provider configuration."
+    }
+  }
+}

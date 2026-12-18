@@ -1,0 +1,400 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'israellusuka@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserAccount(data, uid) {
+      return data.userId is string && data.userId == uid &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 60 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 120)) &&
+             data.accountStatus in ['active', 'suspended'] &&
+             (!('suspensionReason' in data) || (data.suspensionReason is string && data.suspensionReason.size() <= 300)) &&
+             data.preferredLanguage in ['sw', 'en'] &&
+             data.balance is int && data.balance >= 0 && data.balance <= 1000000 &&
+             data.initialGrantClaimed is bool &&
+             data.totalDiscussions is int && data.totalDiscussions >= 0 &&
+             data.totalEarned is int && data.totalEarned >= 0 &&
+             data.totalSpent is int && data.totalSpent >= 0 &&
+             data.totalVoucherCredits is int && data.totalVoucherCredits >= 0 &&
+             data.totalAdCredits is int && data.totalAdCredits >= 0 &&
+             data.totalPurchasedCredits is int && data.totalPurchasedCredits >= 0 &&
+             (!('lastVoucherCode' in data) || (data.lastVoucherCode is string && data.lastVoucherCode.size() <= 64)) &&
+             (!('lastDiscussionId' in data) || (data.lastDiscussionId is string && data.lastDiscussionId.size() <= 128)) &&
+             data.lastLoginAt is timestamp && data.lastLoginAt <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data, uid) {
+      return data.userId is string && data.userId == uid &&
+             data.txType in [
+               'registration_bonus', 'discussion_debit', 'discussion_refund',
+               'ad_reward', 'voucher_redemption', 'credit_purchase',
+               'admin_add', 'admin_deduct'
+             ] &&
+             data.amount is int && data.amount != 0 &&
+             data.balanceBefore is int && data.balanceBefore >= 0 &&
+             data.balanceAfter is int && data.balanceAfter >= 0 &&
+             data.status in ['completed', 'pending', 'failed', 'reversed'] &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidActivityLog(data, uid) {
+      return data.userId is string && data.userId == uid &&
+             data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 80 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 400 &&
+             data.status in ['success', 'failed', 'pending'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidDiscussion(data, uid) {
+      return data.userId is string && data.userId == uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.originalTopic is string && data.originalTopic.size() >= 2 && data.originalTopic.size() <= 4000 &&
+             (!('additionalInstructions' in data) || (data.additionalInstructions is string && data.additionalInstructions.size() <= 2000)) &&
+             data.inputMode in ['text', 'voice_note', 'live_voice'] &&
+             data.language in ['sw', 'en'] &&
+             data.complexityLevel in ['simple', 'moderate', 'complex', 'advanced', 'very_advanced'] &&
+             data.creditCost is int && data.creditCost >= 3 && data.creditCost <= 10 &&
+             data.creditsRefunded is bool &&
+             data.currentStage is int && data.currentStage >= 1 && data.currentStage <= 11 &&
+             data.stageLabel is string && data.stageLabel.size() >= 1 && data.stageLabel.size() <= 200 &&
+             data.status in ['pending', 'running', 'completed', 'failed', 'refunded'] &&
+             (!('finalConclusion' in data) || (data.finalConclusion is string && data.finalConclusion.size() <= 20000)) &&
+             (!('agreements' in data) || (data.agreements is string && data.agreements.size() <= 8000)) &&
+             (!('disagreements' in data) || (data.disagreements is string && data.disagreements.size() <= 8000)) &&
+             (!('recommendations' in data) || (data.recommendations is string && data.recommendations.size() <= 8000)) &&
+             (!('sourcesNote' in data) || (data.sourcesNote is string && data.sourcesNote.size() <= 4000)) &&
+             (!('modelsUsed' in data) || (data.modelsUsed is string && data.modelsUsed.size() <= 500)) &&
+             data.saved is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDiscussionMessage(data, uid) {
+      return data.userId is string && data.userId == uid &&
+             data.roleCode is string && data.roleCode.size() >= 1 && data.roleCode.size() <= 60 &&
+             data.roleName is string && data.roleName.size() >= 1 && data.roleName.size() <= 100 &&
+             data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 120 &&
+             data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 11 &&
+             data.messageType is string && data.messageType.size() >= 1 && data.messageType.size() <= 60 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 20000 &&
+             (!('epistemicTag' in data) || (data.epistemicTag is string && data.epistemicTag.size() <= 100)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUserNotification(data, uid) {
+      return data.userId is string && data.userId == uid &&
+             data.category in ['system_updates', 'maintenance', 'new_features', 'important_information', 'promotions', 'personal_alert'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             data.read is bool &&
+             data.sentBy is string && data.sentBy.size() >= 1 && data.sentBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.category in ['system_updates', 'maintenance', 'new_features', 'important_information', 'promotions'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 3000 &&
+             data.sentBy is string && data.sentBy.size() >= 1 && data.sentBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidVoucher(data, voucherCode) {
+      return data.code is string && data.code == voucherCode &&
+             data.code.size() >= 4 && data.code.size() <= 64 &&
+             data.creditsValue is int && data.creditsValue >= 1 && data.creditsValue <= 10000 &&
+             data.maxRedemptions is int && data.maxRedemptions >= 1 && data.maxRedemptions <= 10000 &&
+             data.currentRedemptions is int && data.currentRedemptions >= 0 && data.currentRedemptions <= data.maxRedemptions &&
+             data.active is bool &&
+             (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+             (!('batchName' in data) || (data.batchName is string && data.batchName.size() <= 120)) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRedemption(data, voucherCode, uid) {
+      return data.userId is string && data.userId == uid &&
+             data.username is string && data.username.size() >= 1 && data.username.size() <= 60 &&
+             data.code is string && data.code == voucherCode &&
+             data.creditsAwarded is int && data.creditsAwarded >= 1 && data.creditsAwarded <= 10000 &&
+             data.redeemedAt is timestamp && data.redeemedAt <= request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.adminUserId is string && data.adminUserId == request.auth.uid &&
+             (!('adminEmail' in data) || (data.adminEmail is string && data.adminEmail.size() <= 160)) &&
+             (!('targetUserId' in data) || (data.targetUserId is string && data.targetUserId.size() <= 128)) &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 400 &&
+             (!('delta' in data) || data.delta is int) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /system_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update, delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(announcementId) && isAdmin() && isValidAnnouncement(incoming());
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /vouchers/{voucherCode} {
+      allow get: if isValidId(voucherCode) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidId(voucherCode) && isAdmin() && isValidVoucher(incoming(), voucherCode) &&
+                       incoming().currentRedemptions == 0 &&
+                       incoming().keys().hasAll(['code', 'creditsValue', 'maxRedemptions', 'currentRedemptions', 'active', 'createdBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['code', 'creditsValue', 'maxRedemptions', 'currentRedemptions', 'active', 'expiresAt', 'batchName', 'createdBy', 'createdAt']);
+      allow update: if isValidId(voucherCode) && isValidVoucher(incoming(), voucherCode) &&
+                       incoming().code == existing().code &&
+                       incoming().creditsValue == existing().creditsValue &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           isSignedIn() &&
+                           existing().active == true &&
+                           existing().currentRedemptions < existing().maxRedemptions &&
+                           (!('expiresAt' in existing()) || existing().expiresAt == null || existing().expiresAt > request.time) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['currentRedemptions', 'active']) &&
+                           incoming().currentRedemptions == existing().currentRedemptions + 1 &&
+                           (incoming().currentRedemptions < existing().maxRedemptions || incoming().active == false) &&
+                           !exists(/databases/$(database)/documents/vouchers/$(voucherCode)/redemptions/$(request.auth.uid)) &&
+                           existsAfter(/databases/$(database)/documents/vouchers/$(voucherCode)/redemptions/$(request.auth.uid))
+                         )
+                       );
+      allow delete: if isValidId(voucherCode) && isAdmin();
+
+      match /redemptions/{userId} {
+        allow get: if isValidId(voucherCode) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isValidId(voucherCode) && isValidId(userId) && isOwner(userId) &&
+                         isValidRedemption(incoming(), voucherCode, userId) &&
+                         !exists(/databases/$(database)/documents/vouchers/$(voucherCode)/redemptions/$(userId)) &&
+                         get(/databases/$(database)/documents/vouchers/$(voucherCode)).data.creditsValue == incoming().creditsAwarded &&
+                         incoming().keys().hasAll(['userId', 'username', 'code', 'creditsAwarded', 'redeemedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'username', 'code', 'creditsAwarded', 'redeemedAt']);
+        allow update, delete: if false;
+      }
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      // Exact 4 initial credits on first registration only!
+      allow create: if isValidId(userId) && isOwner(userId) &&
+                       isValidUserAccount(incoming(), userId) &&
+                       incoming().balance == 4 &&
+                       incoming().initialGrantClaimed == true &&
+                       incoming().totalEarned == 4 &&
+                       incoming().totalSpent == 0 &&
+                       incoming().totalDiscussions == 0 &&
+                       incoming().totalVoucherCredits == 0 &&
+                       incoming().totalAdCredits == 0 &&
+                       incoming().totalPurchasedCredits == 0 &&
+                       incoming().accountStatus == 'active' &&
+                       incoming().keys().hasAll([
+                         'userId', 'username', 'accountStatus', 'preferredLanguage', 'balance',
+                         'initialGrantClaimed', 'totalDiscussions', 'totalEarned', 'totalSpent',
+                         'totalVoucherCredits', 'totalAdCredits', 'totalPurchasedCredits',
+                         'lastLoginAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'username', 'email', 'fullName', 'accountStatus', 'suspensionReason',
+                         'preferredLanguage', 'balance', 'initialGrantClaimed', 'totalDiscussions',
+                         'totalEarned', 'totalSpent', 'totalVoucherCredits', 'totalAdCredits',
+                         'totalPurchasedCredits', 'lastVoucherCode', 'lastDiscussionId',
+                         'lastLoginAt', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isValidId(userId) && isValidUserAccount(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().initialGrantClaimed == existing().initialGrantClaimed && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'balance', 'totalEarned', 'totalSpent', 'accountStatus', 'suspensionReason', 'updatedAt'
+                         ])) ||
+                         (isOwner(userId) && existing().accountStatus == 'active' && (
+                           // Action 1: Profile / Language / Login update
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'username', 'fullName', 'preferredLanguage', 'lastLoginAt', 'updatedAt'
+                           ]) ||
+                           // Action 2: Discussion credit debit tied to new discussion document
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'balance', 'totalSpent', 'totalDiscussions', 'lastDiscussionId', 'updatedAt'
+                             ]) &&
+                             incoming().lastDiscussionId is string &&
+                             incoming().balance < existing().balance &&
+                             existing().balance - incoming().balance >= 3 &&
+                             existing().balance - incoming().balance <= 10 &&
+                             incoming().totalSpent == existing().totalSpent + (existing().balance - incoming().balance) &&
+                             incoming().totalDiscussions == existing().totalDiscussions + 1 &&
+                             existsAfter(/databases/$(database)/documents/users/$(userId)/discussions/$(incoming().lastDiscussionId)) &&
+                             getAfter(/databases/$(database)/documents/users/$(userId)/discussions/$(incoming().lastDiscussionId)).data.creditCost == (existing().balance - incoming().balance)
+                           ) ||
+                           // Action 3: Discussion system-failure refund tied to discussion refund flag
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'balance', 'totalSpent', 'lastDiscussionId', 'updatedAt'
+                             ]) &&
+                             incoming().lastDiscussionId is string &&
+                             incoming().balance > existing().balance &&
+                             incoming().totalSpent == existing().totalSpent - (incoming().balance - existing().balance) &&
+                             get(/databases/$(database)/documents/users/$(userId)/discussions/$(incoming().lastDiscussionId)).data.creditsRefunded == false &&
+                             getAfter(/databases/$(database)/documents/users/$(userId)/discussions/$(incoming().lastDiscussionId)).data.creditsRefunded == true &&
+                             (incoming().balance - existing().balance) == get(/databases/$(database)/documents/users/$(userId)/discussions/$(incoming().lastDiscussionId)).data.creditCost
+                           ) ||
+                           // Action 4: Voucher redemption tied atomically to voucher doc + redemption receipt
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'balance', 'totalEarned', 'totalVoucherCredits', 'lastVoucherCode', 'updatedAt'
+                             ]) &&
+                             incoming().lastVoucherCode is string &&
+                             incoming().balance > existing().balance &&
+                             incoming().totalEarned == existing().totalEarned + (incoming().balance - existing().balance) &&
+                             incoming().totalVoucherCredits == existing().totalVoucherCredits + (incoming().balance - existing().balance) &&
+                             exists(/databases/$(database)/documents/vouchers/$(incoming().lastVoucherCode)) &&
+                             get(/databases/$(database)/documents/vouchers/$(incoming().lastVoucherCode)).data.creditsValue == (incoming().balance - existing().balance) &&
+                             existsAfter(/databases/$(database)/documents/vouchers/$(incoming().lastVoucherCode)/redemptions/$(userId))
+                           )
+                         ))
+                       );
+
+      allow delete: if false;
+
+      match /transactions/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(txId) && (isOwner(userId) || isAdmin()) &&
+                         isValidTransaction(incoming(), userId) &&
+                         incoming().keys().hasAll(['userId', 'txType', 'amount', 'balanceBefore', 'balanceAfter', 'status', 'reason', 'createdBy', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'txType', 'amount', 'balanceBefore', 'balanceAfter', 'status', 'referenceId', 'reason', 'createdBy', 'createdAt']);
+        allow update, delete: if false;
+      }
+
+      match /activity_logs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(logId) && (isOwner(userId) || isAdmin()) &&
+                         isValidActivityLog(incoming(), userId) &&
+                         incoming().keys().hasAll(['userId', 'eventType', 'description', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'eventType', 'description', 'status', 'createdAt']);
+        allow update, delete: if false;
+      }
+
+      match /discussions/{discussionId} {
+        allow get: if isValidId(userId) && isValidId(discussionId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(discussionId) && isOwner(userId) &&
+                         isValidDiscussion(incoming(), userId) &&
+                         incoming().creditsRefunded == false &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'originalTopic', 'inputMode', 'language',
+                           'complexityLevel', 'creditCost', 'creditsRefunded', 'currentStage',
+                           'stageLabel', 'status', 'saved', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'originalTopic', 'additionalInstructions', 'inputMode',
+                           'language', 'complexityLevel', 'creditCost', 'creditsRefunded', 'currentStage',
+                           'stageLabel', 'status', 'finalConclusion', 'agreements', 'disagreements',
+                           'recommendations', 'sourcesNote', 'modelsUsed', 'saved', 'createdAt', 'updatedAt'
+                         ]);
+        allow update: if isValidId(userId) && isValidId(discussionId) && (isOwner(userId) || isAdmin()) &&
+                         isValidDiscussion(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().creditCost == existing().creditCost && (
+                           isAdmin() ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'currentStage', 'stageLabel', 'status', 'creditsRefunded',
+                             'finalConclusion', 'agreements', 'disagreements', 'recommendations',
+                             'sourcesNote', 'modelsUsed', 'saved', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isValidId(userId) && isValidId(discussionId) && (isOwner(userId) || isAdmin());
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(discussionId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+          allow list: if isValidId(userId) && isValidId(discussionId) && (isOwner(userId) || isAdmin());
+          allow create: if isValidId(userId) && isValidId(discussionId) && isValidId(messageId) && isOwner(userId) &&
+                           isValidDiscussionMessage(incoming(), userId) &&
+                           incoming().keys().hasAll(['userId', 'roleCode', 'roleName', 'modelName', 'stageNumber', 'messageType', 'content', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'roleCode', 'roleName', 'modelName', 'stageNumber', 'messageType', 'content', 'epistemicTag', 'createdAt']);
+          allow update, delete: if false;
+        }
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(notificationId) && isAdmin() &&
+                         isValidUserNotification(incoming(), userId) &&
+                         incoming().keys().hasAll(['userId', 'category', 'title', 'body', 'read', 'sentBy', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'category', 'title', 'body', 'read', 'sentBy', 'createdAt']);
+        allow update: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin()) &&
+                         isValidUserNotification(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+    }
+  }
+}
